@@ -21,6 +21,18 @@ import (
 	"lumo-movies-generator/internal/models"
 )
 
+// ErrBlocked: InsertMovie of a movie taken down on a copyright request.
+var ErrBlocked = errors.New("title was removed on a copyright request and can't be added again")
+
+// BlockedTitlesSchema is lumo-movies-svc's blocklist.Schema — created here
+// too, so this service never queries a table that isn't there yet.
+const BlockedTitlesSchema = `CREATE TABLE IF NOT EXISTS blocked_titles (
+	tmdb_id    text PRIMARY KEY,
+	title      text NOT NULL DEFAULT '',
+	reason     text NOT NULL DEFAULT '',
+	blocked_at timestamptz NOT NULL DEFAULT now()
+)`
+
 type Repository struct {
 	pool *pgxpool.Pool
 }
@@ -71,6 +83,18 @@ func (r *Repository) InsertMovie(ctx context.Context, m *models.Movie, castActor
 
 	if m.ID == uuid.Nil {
 		m.ID = uuid.New()
+	}
+
+	// Taken down on a copyright request (lumo-movies-svc internal/movies/
+	// takedown.go, the site admin's "Remove (DMCA)"): never add it again.
+	if m.TmdbID != nil && *m.TmdbID != "" {
+		var blocked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM blocked_titles WHERE tmdb_id = $1)`, *m.TmdbID).Scan(&blocked); err != nil {
+			return err
+		}
+		if blocked {
+			return ErrBlocked
+		}
 	}
 
 	_, err = tx.Exec(ctx, `

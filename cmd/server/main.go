@@ -42,6 +42,10 @@ func main() {
 
 	dbx.StartKeepAlivePing(ctx, pool, log.Printf)
 
+	if _, err := pool.Exec(ctx, movies.BlockedTitlesSchema); err != nil {
+		log.Printf("blocked_titles: could not create the table: %v", err)
+	}
+
 	shutdownMetrics, err := metrics.Start(ctx, cfg.GrafanaEnabled, cfg.GrafanaEndpoint, cfg.GrafanaAuth)
 	if err != nil {
 		log.Printf("metrics exporter did not start: %v", err)
