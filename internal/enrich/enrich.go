@@ -1,5 +1,5 @@
 // Package enrich fills, for a title the moment it's added, everything the
-// catalog shows beyond its English record: Bulgarian / Greek / Spanish
+// catalog shows beyond its English record: Bulgarian
 // titles, descriptions and taglines, each language's poster / backdrop /
 // logo / trailer (title_translations), the facts panel (title_facts) and,
 // for series, episode names and descriptions (episode_translations), and
@@ -31,9 +31,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var locales = []string{"bg", "el", "es"}
+var locales = []string{"bg"}
 
-var tmdbLanguage = map[string]string{"bg": "bg-BG", "el": "el-GR", "es": "es-ES"}
+var tmdbLanguage = map[string]string{"bg": "bg-BG"}
 
 var httpClient = &http.Client{Timeout: 20 * time.Second}
 
@@ -154,7 +154,7 @@ func translations(ctx context.Context, pool *pgxpool.Pool, kind, id string) erro
 	if err := get(ctx, fmt.Sprintf("/%s/%s/translations", kind, url.PathEscape(id)), &resp); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
-	preferredCountry := map[string]string{"bg": "BG", "el": "GR", "es": "ES"}
+	preferredCountry := map[string]string{"bg": "BG"}
 	batch := &pgx.Batch{}
 	for _, locale := range locales {
 		var title, description, tagline *string
@@ -254,13 +254,13 @@ func media(ctx context.Context, pool *pgxpool.Pool, kind, id string) error {
 		Backdrops []imageInfo `json:"backdrops"`
 		Logos     []imageInfo `json:"logos"`
 	}
-	if err := get(ctx, fmt.Sprintf("/%s/%s/images?include_image_language=bg,el,es", kind, url.PathEscape(id)), &images); err != nil && !errors.Is(err, errNotFound) {
+	if err := get(ctx, fmt.Sprintf("/%s/%s/images?include_image_language=bg", kind, url.PathEscape(id)), &images); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
 	var videos struct {
 		Results []video `json:"results"`
 	}
-	if err := get(ctx, fmt.Sprintf("/%s/%s/videos?include_video_language=bg,el,es", kind, url.PathEscape(id)), &videos); err != nil && !errors.Is(err, errNotFound) {
+	if err := get(ctx, fmt.Sprintf("/%s/%s/videos?include_video_language=bg", kind, url.PathEscape(id)), &videos); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
 	batch := &pgx.Batch{}

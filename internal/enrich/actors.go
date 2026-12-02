@@ -2,7 +2,7 @@ package enrich
 
 // Actor translations at insert time: once a title is added, every actor of
 // its cast that has no actor_translations rows yet gets their name, place of
-// birth and biography in Bulgarian, Greek and Spanish. TMDB's own
+// birth and biography in Bulgarian. TMDB's own
 // translations come first; Gemini (GEMINI_API_KEY) translates the rest in one
 // request per actor. No key, or no actor_translations table, skips it — the
 // sync in tools/translations-backfill (same logic) catches anything missed.
@@ -125,7 +125,7 @@ func translateActor(ctx context.Context, pool *pgxpool.Pool, a actorRow) error {
 		if err != nil && !errors.Is(err, errNotFound) {
 			return err
 		}
-		preferred := map[string]string{"bg": "BG", "el": "GR", "es": "ES"}
+		preferred := map[string]string{"bg": "BG"}
 		for _, locale := range locales {
 			var f actorFields
 			for _, t := range person.Translations.Translations {
@@ -137,15 +137,6 @@ func translateActor(ctx context.Context, pool *pgxpool.Pool, a actorRow) error {
 				}
 				if n := strings.TrimSpace(t.Data.Name); n != "" && inScript(n, locale) {
 					f.Name = n
-				}
-			}
-			// Greek-letter aliases are safe; Cyrillic ones are usually Russian.
-			if f.Name == "" && locale == "el" {
-				for _, alias := range person.AlsoKnownAs {
-					if inScript(alias, "el") {
-						f.Name = strings.TrimSpace(alias)
-						break
-					}
 				}
 			}
 			have[locale] = f
@@ -203,7 +194,7 @@ func translateActor(ctx context.Context, pool *pgxpool.Pool, a actorRow) error {
 }
 
 // broken: a needed field missing, or a letter of a foreign alphabet in it
-// (writing three languages at once, the model now and then mixes them).
+// (the model now and then slips into Greek / Russian-looking text).
 func broken(f actorFields, fields []string, locale string) bool {
 	for _, field := range fields {
 		if (field == "name" && f.Name == "") || (field == "placeOfBirth" && f.PlaceOfBirth == "") || (field == "biography" && f.Biography == "") {
@@ -212,8 +203,6 @@ func broken(f actorFields, fields []string, locale string) bool {
 	}
 	foreign := map[string][]*unicode.RangeTable{
 		"bg": {unicode.Greek},
-		"el": {unicode.Cyrillic},
-		"es": {unicode.Greek, unicode.Cyrillic},
 	}[locale]
 	for _, r := range f.Name + f.PlaceOfBirth + f.Biography {
 		if unicode.IsLetter(r) && unicode.In(r, foreign...) {
@@ -223,9 +212,9 @@ func broken(f actorFields, fields []string, locale string) bool {
 	return false
 }
 
-// inScript: written in the locale's alphabet (Cyrillic / Greek / Latin).
+// inScript: written in the locale's alphabet (Cyrillic for Bulgarian).
 func inScript(s, locale string) bool {
-	table := map[string]*unicode.RangeTable{"bg": unicode.Cyrillic, "el": unicode.Greek, "es": unicode.Latin}[locale]
+	table := map[string]*unicode.RangeTable{"bg": unicode.Cyrillic}[locale]
 	letters, matching := 0, 0
 	for _, r := range s {
 		if !unicode.IsLetter(r) {
@@ -253,7 +242,7 @@ You get one actor's English name, place of birth and biography, and for each tar
 Return JSON with one object per language listed in "need", holding exactly the needed fields.
 
 Rules:
-- name: the person's name as that language's media write it. Bulgarian: Cyrillic, Bulgarian transcription (Robert Pattinson → Робърт Патинсън, Leonardo DiCaprio → Леонардо ди Каприо), never the Russian spelling. Greek: Greek letters (Ρόμπερτ Πάτινσον). Spanish: the original name in Latin letters.
+- name: the person's name as that language's media write it. Bulgarian: Cyrillic, Bulgarian transcription (Robert Pattinson → Робърт Патинсън, Leonardo DiCaprio → Леонардо ди Каприо), never the Russian spelling.
 - placeOfBirth: translate every place name, keep the comma-separated order (London, England, UK → Лондон, Англия, Обединеното кралство).
 - biography: a complete, faithful, natural translation. Keep every paragraph break. Do not add, shorten or summarise. Person and title names inside the text follow the same spelling rules (film titles: their known title in that language when there is one).
 - Output only the JSON.`
