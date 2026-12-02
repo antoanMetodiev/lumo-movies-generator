@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/http"
 	"strings"
+
+	"lumo-movies-generator/internal/errtrack"
 )
 
 // Handlers mirrors MoviesGeneratorController — same two paths, same
@@ -38,6 +40,7 @@ func (h *Handlers) addMoviesByActor(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			log.Printf("addMoviesByActor(%q) panic: %v", imdbID, rec)
+			errtrack.ReportPanic("addMoviesByActor", rec)
 		}
 	}()
 	h.gen.AddMoviesByActor(r.Context(), imdbID)
@@ -65,6 +68,7 @@ func (h *Handlers) searchMovies(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			log.Printf("searchMovies(%q) panic: %v", title, rec)
+			errtrack.ReportPanic("searchMovies", rec)
 		}
 	}()
 	h.gen.SearchForMovies(r.Context(), title)

@@ -29,6 +29,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"lumo-movies-generator/internal/errtrack"
 )
 
 var locales = []string{"bg"}
@@ -46,6 +48,7 @@ func Title(pool *pgxpool.Pool, kind, tmdbID string) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				log.Printf("enrich %s %s: panic: %v", kind, tmdbID, rec)
+				errtrack.ReportPanic("enrich", rec)
 			}
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
