@@ -241,7 +241,10 @@ func Middleware(next http.Handler) http.Handler {
 			route = r.Pattern
 			tx.Name = route
 		}
-		if rec.status >= 500 {
+		// A 5xx written after the caller hung up (tab closed, SSR aborted,
+		// upstream gave up) is "context canceled" noise, not a server fault:
+		// the upstream service reports its own failure if it had one.
+		if rec.status >= 500 && r.Context().Err() != context.Canceled {
 			report5xx(hub, r, route, rec)
 		}
 	})
