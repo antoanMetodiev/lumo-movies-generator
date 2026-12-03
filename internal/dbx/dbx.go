@@ -75,6 +75,7 @@ func Dial(ctx context.Context, rawURL, username, password string) (*pgxpool.Pool
 
 	poolCfg.MaxConns = 5
 	poolCfg.MinConns = 1
+	applyPoolEnv(poolCfg)
 	poolCfg.MaxConnIdleTime = 30 * time.Second
 	poolCfg.ConnConfig.ConnectTimeout = 10 * time.Second
 
