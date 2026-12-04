@@ -1,4 +1,4 @@
-name: Deploy to Render
+name: Deploy (Oracle + Render)
 
 on:
   push:
@@ -29,3 +29,25 @@ jobs:
           if [ "$status" -ge 300 ]; then
             exit 1
           fi
+
+  deploy-oracle:
+    # Oracle VM (primary since 2026-12-04): the code goes over SSH to
+    # /opt/auroraflix/deploy.sh, which builds on the VM, restarts only this
+    # service and rolls back if /health fails. The deploy key can run nothing
+    # else (forced command). See AuroraStream/oracle-migration.md.
+    needs: test
+    runs-on: ubuntu-latest
+    concurrency: oracle-deploy-generator
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy to Oracle
+        env:
+          DEPLOY_KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+          HOST: ${{ secrets.ORACLE_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf "%s\n" "$DEPLOY_KEY" > ~/.ssh/oracle_deploy
+          chmod 600 ~/.ssh/oracle_deploy
+          printf "%s\n" "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          git archive --format=tar HEAD | ssh -i ~/.ssh/oracle_deploy -o BatchMode=yes "ubuntu@$HOST" "generator $GITHUB_SHA"
