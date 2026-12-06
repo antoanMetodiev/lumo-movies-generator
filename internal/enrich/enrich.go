@@ -409,13 +409,17 @@ func facts(ctx context.Context, pool *pgxpool.Pool, kind, id string) error {
 
 var genericEpisodeName = regexp.MustCompile(`(?i)^(епизод|επεισόδιο|episodio|episode)\s*\d+$`)
 
-// episodes translates the series' seasons that have no translations yet
-// (a brand-new series, or a season just added by the new-episodes check).
+// episodes translates the series' seasons that have an episode without a
+// translation yet: a brand-new series, a new season, or new episodes of a
+// running season (series-svc's automatic new-episodes check, 2026-12-06).
+// A season TMDB has no Bulgarian data for keeps only its placeholder row
+// (episode '0') and is not asked again.
 func episodes(ctx context.Context, pool *pgxpool.Pool, seriesID string) error {
 	rows, err := pool.Query(ctx, `
 		SELECT DISTINCT e.season FROM episodes e JOIN series s ON s.id = e.series_id
 		WHERE s.tmdb_id = $1 AND NULLIF(e.season, '') IS NOT NULL
-		  AND NOT EXISTS (SELECT 1 FROM episode_translations t WHERE t.series_tmdb_id = $1 AND t.season = e.season)`, seriesID)
+		  AND NOT EXISTS (SELECT 1 FROM episode_translations t WHERE t.series_tmdb_id = $1 AND t.season = e.season
+		                  AND (t.episode = e.episode_number OR t.episode = '0'))`, seriesID)
 	if err != nil {
 		return err
 	}
