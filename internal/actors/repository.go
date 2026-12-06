@@ -7,6 +7,7 @@ package actors
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,9 @@ import (
 
 	"lumo-movies-generator/internal/models"
 )
+
+// ErrNoImage: Save refused a new actor without a profile picture.
+var ErrNoImage = errors.New("actor has no profile image")
 
 type Repository struct {
 	pool *pgxpool.Pool
@@ -79,6 +83,9 @@ func (r *Repository) FindByID(ctx context.Context, id uuid.UUID) (*models.Actor,
 // transient/new entity, UPDATE for a managed one).
 func (r *Repository) Save(ctx context.Context, a *models.Actor) error {
 	if a.ID == uuid.Nil {
+		if !a.HasImage() {
+			return ErrNoImage
+		}
 		a.ID = uuid.New()
 		_, err := r.pool.Exec(ctx,
 			`INSERT INTO actors (id, image_url, biography, facebook_username, instagram_username,

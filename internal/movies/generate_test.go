@@ -353,12 +353,26 @@ func TestExtractActors_NonOKStatus_ReturnsNil(t *testing.T) {
 // only using actors with a nil ImdbID so the actorsRepo lookup branch,
 // which would need a real repository, is never reached) ---
 
+// img: actors without a profile picture are skipped (models.Actor.HasImage).
+var img = func() *string { s := "/p.jpg"; return &s }()
+
+func TestAddAllCast_SkipsActorsWithoutImage(t *testing.T) {
+	g := &GenerateService{}
+	empty := ""
+	allCast := []models.Actor{{NameInRealLife: "A", ImageURL: img}, {NameInRealLife: "NoPic"}, {NameInRealLife: "Blank", ImageURL: &empty}, {NameInRealLife: "B", ImageURL: img}}
+	movie := &models.Movie{}
+	g.addAllCast(context.Background(), allCast, movie)
+	if len(movie.CastList) != 2 || movie.CastList[0].NameInRealLife != "A" || movie.CastList[1].NameInRealLife != "B" {
+		t.Fatalf("CastList = %+v, want only A and B", movie.CastList)
+	}
+}
+
 func TestAddAllCast_CapsAtTwentyOne(t *testing.T) {
 	g := &GenerateService{}
 
 	allCast := make([]models.Actor, 30)
 	for i := range allCast {
-		allCast[i] = models.Actor{NameInRealLife: string(rune('A' + i))}
+		allCast[i] = models.Actor{NameInRealLife: string(rune('A' + i)), ImageURL: img}
 	}
 
 	movie := &models.Movie{}
@@ -377,7 +391,7 @@ func TestAddAllCast_CapsAtTwentyOne(t *testing.T) {
 func TestAddAllCast_FewerThanCapAddsAllOfThem(t *testing.T) {
 	g := &GenerateService{}
 
-	allCast := []models.Actor{{NameInRealLife: "A"}, {NameInRealLife: "B"}, {NameInRealLife: "C"}}
+	allCast := []models.Actor{{NameInRealLife: "A", ImageURL: img}, {NameInRealLife: "B", ImageURL: img}, {NameInRealLife: "C", ImageURL: img}}
 	movie := &models.Movie{}
 	g.addAllCast(context.Background(), allCast, movie)
 
