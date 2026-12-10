@@ -132,21 +132,25 @@ func (g *GenerateService) processOneMovie(ctx context.Context, movieJSON map[str
 	// CompletableFutures, joined before deciding whether to keep the movie.
 	var wg sync.WaitGroup
 	var castActors []models.Actor
+	var castOK bool
 	var images []models.MovieImage
 	var imagesOK bool
 	var genres, tagline string
 	var genresOK bool
 
 	wg.Add(3)
-	go func() { defer wg.Done(); castActors = g.extractActors(castURL) }()
+	go func() { defer wg.Done(); castActors, castOK = g.extractActors(castURL) }()
 	go func() { defer wg.Done(); images, imagesOK = g.extractImages(movieID) }()
 	go func() { defer wg.Done(); genres, tagline, genresOK = g.extractGenresAndTagline(movieID) }()
 	wg.Wait()
 
 	movie := &models.Movie{}
 	g.addAllCast(ctx, castActors, movie)
-	if len(castActors) == 0 {
-		log.Printf("processOneMovie: skipping %q (tmdbId=%s): no resolvable cast", title, movieID)
+	// No cast on TMDB is fine (Black Mirror, Flow): the details page says so.
+	// Only a failed credits call skips the movie, so it isn't saved without
+	// the cast it really has.
+	if !castOK {
+		log.Printf("processOneMovie: skipping %q (tmdbId=%s): TMDB credits unavailable", title, movieID)
 		return
 	}
 	if !imagesOK {
@@ -278,10 +282,12 @@ func (g *GenerateService) extractGenresAndTagline(movieID string) (genres, tagli
 // calls; this Go rewrite genuinely fetches every cast member's profile
 // concurrently instead, same improvement lumo-movies-svc's rewrite already
 // made over the equivalent Java method.
-func (g *GenerateService) extractActors(castURL string) []models.Actor {
+// ok=false means the credits call itself failed; an empty cast with ok=true
+// means TMDB lists nobody.
+func (g *GenerateService) extractActors(castURL string) (cast []models.Actor, ok bool) {
 	body, status, err := g.tmdb.Get(castURL)
 	if err != nil || status != 200 || body == nil {
-		return nil
+		return nil, false
 	}
 
 	castArr := tmdb.Arr(body, "cast")
@@ -308,7 +314,7 @@ func (g *GenerateService) extractActors(castURL string) []models.Actor {
 			out = append(out, *a)
 		}
 	}
-	return out
+	return out, true
 }
 
 func (g *GenerateService) extractDeepActorInfo(actorID string) *models.Actor {

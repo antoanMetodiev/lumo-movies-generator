@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -28,6 +29,20 @@ func New(baseURL, apiKey string) *Client {
 	}
 }
 
+// TMDB answers 429 when a big cast (one call per actor) goes over its rate
+// limit. Without a retry those actors were silently lost.
+const maxRetries429 = 4
+
+// retryBase is the first wait without a Retry-After header; it doubles.
+var retryBase = time.Second
+
+func retryWait(retryAfter string, try int) time.Duration {
+	if s, err := strconv.Atoi(retryAfter); err == nil && s > 0 {
+		return min(time.Duration(s)*time.Second, 10*time.Second)
+	}
+	return retryBase << try
+}
+
 // GetURL issues a GET against a fully-formed URL and decodes the JSON body
 // into a plain map. Numbers decode as json.Number (their exact original
 // text) rather than float64 — the same effect as Gson's
@@ -41,6 +56,12 @@ func GetURL(client *http.Client, fullURL string) (map[string]any, int, error) {
 	}
 
 	resp, err := client.Do(req)
+	for try := 0; err == nil && resp.StatusCode == http.StatusTooManyRequests && try < maxRetries429; try++ {
+		wait := retryWait(resp.Header.Get("Retry-After"), try)
+		resp.Body.Close()
+		time.Sleep(wait)
+		resp, err = client.Do(req)
+	}
 	if err != nil {
 		return nil, 0, err
 	}

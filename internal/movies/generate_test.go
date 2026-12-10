@@ -312,7 +312,10 @@ func TestExtractActors_FiltersOutActorsWithoutImdbID(t *testing.T) {
 	defer srv.Close()
 
 	g := newTestGenerateService(srv.URL)
-	actors := g.extractActors(srv.URL + "/3/movie/550/credits")
+	actors, ok := g.extractActors(srv.URL + "/3/movie/550/credits")
+	if !ok {
+		t.Error("extractActors() ok = false, want true: the credits call worked")
+	}
 
 	if len(actors) != 1 {
 		t.Fatalf("extractActors() len = %d, want 1 (only the actor with an imdb_id survives)", len(actors))
@@ -331,7 +334,10 @@ func TestExtractActors_SkipsCastEntriesWithoutID(t *testing.T) {
 	defer srv.Close()
 
 	g := newTestGenerateService(srv.URL)
-	actors := g.extractActors(srv.URL + "/3/movie/550/credits")
+	actors, ok := g.extractActors(srv.URL + "/3/movie/550/credits")
+	if !ok {
+		t.Error("extractActors() ok = false, want true: the credits call worked")
+	}
 	if len(actors) != 0 {
 		t.Errorf("extractActors() = %+v, want empty (no cast entry had an id)", actors)
 	}
@@ -344,7 +350,7 @@ func TestExtractActors_NonOKStatus_ReturnsNil(t *testing.T) {
 	defer srv.Close()
 
 	g := newTestGenerateService(srv.URL)
-	if actors := g.extractActors(srv.URL); actors != nil {
+	if actors, ok := g.extractActors(srv.URL); actors != nil || ok {
 		t.Errorf("extractActors() = %v, want nil on a non-200 response", actors)
 	}
 }
